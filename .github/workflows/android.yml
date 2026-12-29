@@ -1,0 +1,40 @@
+
+name: Build SAT PLAYER MIDI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract Android Project
+        run: unzip -q SAT-PLAYER-MIDI-GitHub.zip -d project
+
+      - name: Build APK
+        working-directory: project/sat-player-midi
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SAT-PLAYER-MIDI-APK
+          path: project/sat-player-midi/app/build/outputs/apk/debug/app-debug.apk
