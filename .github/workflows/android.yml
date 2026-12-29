@@ -35,14 +35,49 @@ jobs:
           unzip -q SAT-PLAYER-MIDI-GitHub.zip -d project
           test -f project/sat-player-midi/app/build.gradle
 
+      
       - name: Fix Java Kotlin JVM target
         working-directory: project/sat-player-midi
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           p = Path("app/build.gradle")
           s = p.read_text()
+
+          s = s.replace("VERSION_1_8", "VERSION_17")
+          s = s.replace("VERSION_1_7", "VERSION_17")
+
+          s = re.sub(
+              r"jvmTarget\s*=\s*['\"][^'\"]+['\"]",
+              "jvmTarget = '17'",
+              s
+          )
+
+          config = """
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          """
+
+          if "compileOptions" not in s:
+              s = re.sub(
+                  r"(\s*defaultConfig\s*\{)",
+                  config + r"\1",
+                  s,
+                  count=1
+              )
+
+          p.write_text(s)
+          print("JVM compatibility configured")
+          PY
+
 
           if "sourceCompatibility" not in s:
               s = s.replace(
