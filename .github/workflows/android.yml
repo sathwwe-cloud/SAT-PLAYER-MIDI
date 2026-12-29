@@ -1,4 +1,3 @@
-
 name: Build SAT PLAYER MIDI APK
 
 on:
@@ -30,57 +29,59 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Find and Extract Android Project
+      - name: Extract Android Project
         shell: bash
         run: |
+          set -e
           mkdir -p project
-
-          echo "Searching project ZIP..."
 
           ZIP_FILE=$(find . -type f \
             -iname 'SAT-PLAYER-MIDI-GitHub*.zip' \
             ! -path './.git/*' | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found"
-            find . -maxdepth 3 -type f
+            echo "ERROR: ZIP not found"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP_FILE"
-
+          echo "Found: $ZIP_FILE"
           unzip -oq "$ZIP_FILE" -d project
 
-          echo "Searching Android project..."
-
           GRADLE_FILE=$(find project -type f \
-            \( -name build.gradle -o -name build.gradle.kts \) \
-            -path '*/app/build.gradle*' | head -n 1)
+            \( -path '*/app/build.gradle' \
+            -o -path '*/app/build.gradle.kts' \) \
+            | head -n 1)
 
           if [ -z "$GRADLE_FILE" ]; then
             echo "ERROR: app/build.gradle not found"
-            find project -maxdepth 5 -type f
+            find project -maxdepth 6 -type f
             exit 1
           fi
 
-          APP_DIR=$(dirname "$(dirname "$GRADLE_FILE")")
+          APP_DIR=$(dirname "$GRADLE_FILE")
           PROJECT_DIR=$(dirname "$APP_DIR")
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+            echo "ERROR: settings.gradle not found"
+            exit 1
+          fi
 
-          echo "Project: $PROJECT_DIR"
-          echo "App: $APP_DIR"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "PROJECT: $PROJECT_DIR"
+          echo "APP: $APP_DIR"
 
       - name: Install MIDI and SoundFont
         shell: bash
         run: |
+          set -e
+
           ASSETS="$APP_DIR/src/main/assets"
 
           mkdir -p "$ASSETS/MIDI"
           mkdir -p "$ASSETS/SOUNDFONT"
-
-          echo "Installing SoundFont..."
 
           if [ -d "SOUNDFONT" ]; then
             find SOUNDFONT -type f \
@@ -88,13 +89,9 @@ jobs:
               -exec cp -f {} "$ASSETS/SOUNDFONT/" \;
           fi
 
-          echo "Installing MIDI files..."
-
           if [ -d "MIDI" ]; then
-            find MIDI -type f -iname '*.mid' \
-              -exec cp -f {} "$ASSETS/MIDI/" \;
-
-            find MIDI -type f -iname '*.midi' \
+            find MIDI -type f \
+              \( -iname '*.mid' -o -iname '*.midi' \) \
               -exec cp -f {} "$ASSETS/MIDI/" \;
 
             MIDI_ZIP=$(find MIDI -type f \
@@ -105,47 +102,15 @@ jobs:
             fi
           fi
 
-          echo "MIDI and SoundFont files:"
+          echo "Assets installed:"
           find "$ASSETS" -type f
-
-      - name: Configure Android JVM 17
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("app/build.gradle")
-
-          if p.exists():
-              s = p.read_text()
-
-              if "compileOptions" not in s:
-                  config = """
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          """
-                  s = s.replace("android {", "android {\n" + config, 1)
-
-              if "kotlinOptions" in s and "jvmTarget" not in s:
-                  s = s.replace(
-                      "kotlinOptions {",
-                      "kotlinOptions {\n        jvmTarget = '17'",
-                      1
-                  )
-
-              p.write_text(s)
-              print("Java 17 configured")
-          else:
-              print("Using existing Gradle configuration")
-          PY
 
       - name: Build SAT PLAYER APK
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
+          set -e
+
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew --no-daemon assembleDebug
@@ -156,6 +121,8 @@ jobs:
       - name: Find APK
         shell: bash
         run: |
+          set -e
+
           APK=$(find "$APP_DIR/build/outputs/apk" \
             -type f -name '*.apk' | head -n 1)
 
@@ -166,6 +133,8 @@ jobs:
 
           mkdir -p output
           cp "$APK" output/SAT-PLAYER-MIDI.apk
+
+          echo "APK READY"
 
       - name: Upload SAT PLAYER MIDI APK
         uses: actions/upload-artifact@v4
