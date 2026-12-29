@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -29,57 +29,21 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android Project
+      - name: Extract Project
         run: |
-          mkdir -p project
           unzip -q SAT-PLAYER-MIDI-GitHub.zip -d project
           test -f project/sat-player-midi/app/build.gradle
 
-      
-      - name: Fix Java Kotlin JVM target
+      - name: Configure JVM 17
         working-directory: project/sat-player-midi
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           p = Path("app/build.gradle")
           s = p.read_text()
 
-          s = s.replace("VERSION_1_8", "VERSION_17")
-          s = s.replace("VERSION_1_7", "VERSION_17")
-
-          s = re.sub(
-              r"jvmTarget\s*=\s*['\"][^'\"]+['\"]",
-              "jvmTarget = '17'",
-              s
-          )
-
-          config = """
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          """
-
-          if "compileOptions" not in s:
-              s = re.sub(
-                  r"(\s*defaultConfig\s*\{)",
-                  config + r"\1",
-                  s,
-                  count=1
-              )
-
-          p.write_text(s)
-          print("JVM compatibility configured")
-          PY
-
-
-          if "sourceCompatibility" not in s:
+          if "compileOptions {" not in s:
               s = s.replace(
                   "android {",
                   """android {
@@ -96,10 +60,10 @@ jobs:
               )
 
           p.write_text(s)
-          print("Java and Kotlin JVM target set to 17")
+          print("JVM 17 configured")
           PY
 
-      - name: Build Debug APK
+      - name: Build APK
         working-directory: project/sat-player-midi
         run: gradle --no-daemon assembleDebug
 
