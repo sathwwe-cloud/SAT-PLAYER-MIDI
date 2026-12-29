@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -24,17 +24,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract Project
+      - name: Extract SAT PLAYER Project
         run: |
+          mkdir -p project
           unzip -q SAT-PLAYER-MIDI-GitHub.zip -d project
           test -f project/sat-player-midi/app/build.gradle
+          echo "Project extracted successfully"
 
-      - name: Configure JVM 17
+      - name: Configure Java and Kotlin JVM 17
         working-directory: project/sat-player-midi
         run: |
           python3 - <<'PY'
@@ -43,10 +45,7 @@ jobs:
           p = Path("app/build.gradle")
           s = p.read_text()
 
-          if "compileOptions {" not in s:
-              s = s.replace(
-                  "android {",
-                  """android {
+          config = """
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -55,19 +54,27 @@ jobs:
               kotlinOptions {
                   jvmTarget = '17'
               }
-          """,
-                  1
-              )
+          """
+
+          if "compileOptions {" not in s:
+              s = s.replace("android {", "android {\n" + config, 1)
+
+          if "kotlinOptions {" not in s:
+              raise SystemExit("Kotlin JVM configuration missing")
+
+          if "VERSION_17" not in s:
+              raise SystemExit("Java 17 configuration missing")
 
           p.write_text(s)
-          print("JVM 17 configured")
+          print("Java 17 and Kotlin 17 configured")
           PY
 
-      - name: Build APK
+      - name: Build SAT PLAYER APK
         working-directory: project/sat-player-midi
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload SAT PLAYER APK
         uses: actions/upload-artifact@v4
         with:
           name: SAT-PLAYER-MIDI-APK
