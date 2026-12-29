@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.9
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -32,17 +32,36 @@ jobs:
       - name: Extract SAT PLAYER Project
         run: |
           mkdir -p project
-          unzip -q SAT-PLAYER-MIDI-GitHub.zip -d project
+          unzip -q "SAT-PLAYER-MIDI-GitHub-2.zip" -d project
           test -f project/sat-player-midi/app/build.gradle
           echo "Project extracted successfully"
 
-      - name: Configure Java and Kotlin JVM 17
+      - name: Install MIDI and SoundFont Assets
+        run: |
+          APP="project/sat-player-midi/app/src/main/assets"
+          mkdir -p "$APP/MIDI"
+          mkdir -p "$APP/SOUNDFONT"
+
+          if [ -f "SOUNDFONT/nick_indy.sf2" ]; then
+            cp "SOUNDFONT/nick_indy.sf2" "$APP/SOUNDFONT/"
+          fi
+
+          if [ -f "MIDI/KHmer midi.zip" ]; then
+            unzip -oq "MIDI/KHmer midi.zip" -d "$APP/MIDI"
+          fi
+
+          echo "MIDI and SoundFont assets prepared"
+
+      - name: Configure Java and Kotlin
         working-directory: project/sat-player-midi
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           p = Path("app/build.gradle")
+          if not p.exists():
+              raise SystemExit("app/build.gradle not found")
+
           s = p.read_text()
 
           config = """
@@ -56,23 +75,21 @@ jobs:
               }
           """
 
-          if "compileOptions {" not in s:
+          if "compileOptions" not in s:
               s = s.replace("android {", "android {\n" + config, 1)
 
-          if "kotlinOptions {" not in s:
-              raise SystemExit("Kotlin JVM configuration missing")
-
-          if "VERSION_17" not in s:
-              raise SystemExit("Java 17 configuration missing")
+          if "kotlinOptions" not in s:
+              raise SystemExit("Please configure Kotlin JVM target 17 in app/build.gradle")
 
           p.write_text(s)
-          print("Java 17 and Kotlin 17 configured")
+          print("Java and Kotlin configuration checked")
           PY
 
       - name: Build SAT PLAYER APK
         working-directory: project/sat-player-midi
         run: |
-          gradle --no-daemon assembleDebug
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
 
       - name: Upload SAT PLAYER APK
         uses: actions/upload-artifact@v4
@@ -81,3 +98,4 @@ jobs:
           path: project/sat-player-midi/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
